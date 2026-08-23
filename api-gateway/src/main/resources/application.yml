@@ -1,0 +1,27 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+
+app:
+  internal-api-key: ${INTERNAL_API_KEY:secret-internal-key-2026}
+  jwt:
+    secret: ${JWT_SECRET:TransportTrafficSecretKeyForJwtSigningMustBeVeryLongAndSecure2026!}
+  rate-limit:
+    requests-per-minute: 100
+  services:
+    auth: ${AUTH_SERVICE_URL:http://localhost:8081}
+    transit: ${TRANSIT_SERVICE_URL:http://localhost:8082}
+    traffic: ${TRAFFIC_SERVICE_URL:http://localhost:8083}
+    ticketing: ${TICKETING_SERVICE_URL:http://localhost:8084}
+    notification: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha

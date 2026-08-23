@@ -1,0 +1,148 @@
+services:
+  # 1. Central MongoDB Database
+  mongodb:
+    image: mongo:5.0
+    container_name: transport-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_DATABASE=auth_db
+    volumes:
+      - mongo_data:/data/db
+      - ./mongo-init/init-mongo.js:/docker-entrypoint-initdb.d/init-mongo.js:ro
+    networks:
+      - transport-network
+
+  # 2. Auth & User Service
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: transport-auth-service
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      - SPRING_DATA_MONGODB_URI=mongodb://mongodb:27017/auth_db
+      - INTERNAL_API_KEY=secret-internal-key-2026
+      - JWT_SECRET=TransportTrafficSecretKeyForJwtSigningMustBeVeryLongAndSecure2026!
+    depends_on:
+      - mongodb
+    networks:
+      - transport-network
+
+  # 3. Transit & Route Service
+  transit-service:
+    build:
+      context: ./transit-service
+      dockerfile: Dockerfile
+    container_name: transport-transit-service
+    restart: unless-stopped
+    ports:
+      - "8082:8082"
+    environment:
+      - SPRING_DATA_MONGODB_URI=mongodb://mongodb:27017/transit_db
+      - INTERNAL_API_KEY=secret-internal-key-2026
+    depends_on:
+      - mongodb
+    networks:
+      - transport-network
+
+  # 4. Traffic & Incident Service
+  traffic-service:
+    build:
+      context: ./traffic-service
+      dockerfile: Dockerfile
+    container_name: transport-traffic-service
+    restart: unless-stopped
+    ports:
+      - "8083:8083"
+    environment:
+      - SPRING_DATA_MONGODB_URI=mongodb://mongodb:27017/traffic_db
+      - INTERNAL_API_KEY=secret-internal-key-2026
+    depends_on:
+      - mongodb
+    networks:
+      - transport-network
+
+  # 5. Ticketing & Fare Service
+  ticketing-service:
+    build:
+      context: ./ticketing-service
+      dockerfile: Dockerfile
+    container_name: transport-ticketing-service
+    restart: unless-stopped
+    ports:
+      - "8084:8084"
+    environment:
+      - SPRING_DATA_MONGODB_URI=mongodb://mongodb:27017/ticketing_db
+      - INTERNAL_API_KEY=secret-internal-key-2026
+    depends_on:
+      - mongodb
+    networks:
+      - transport-network
+
+  # 6. Notification & Alert Service
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: transport-notification-service
+    restart: unless-stopped
+    ports:
+      - "8085:8085"
+    environment:
+      - SPRING_DATA_MONGODB_URI=mongodb://mongodb:27017/notification_db
+      - INTERNAL_API_KEY=secret-internal-key-2026
+    depends_on:
+      - mongodb
+    networks:
+      - transport-network
+
+  # 7. Central API Gateway
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: transport-api-gateway
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - INTERNAL_API_KEY=secret-internal-key-2026
+      - JWT_SECRET=TransportTrafficSecretKeyForJwtSigningMustBeVeryLongAndSecure2026!
+      - AUTH_SERVICE_URL=http://auth-service:8081
+      - TRANSIT_SERVICE_URL=http://transit-service:8082
+      - TRAFFIC_SERVICE_URL=http://traffic-service:8083
+      - TICKETING_SERVICE_URL=http://ticketing-service:8084
+      - NOTIFICATION_SERVICE_URL=http://notification-service:8085
+    depends_on:
+      - auth-service
+      - transit-service
+      - traffic-service
+      - ticketing-service
+      - notification-service
+    networks:
+      - transport-network
+
+  # 8. Unified Web Frontend Client
+  client-app:
+    build:
+      context: ./client-app
+      dockerfile: Dockerfile
+    container_name: transport-client-app
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - transport-network
+
+volumes:
+  mongo_data:
+
+networks:
+  transport-network:
+    driver: bridge

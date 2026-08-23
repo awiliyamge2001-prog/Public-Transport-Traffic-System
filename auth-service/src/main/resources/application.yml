@@ -1,0 +1,23 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: auth-service
+  data:
+    mongodb:
+      uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/auth_db}
+
+app:
+  api-key: ${INTERNAL_API_KEY:secret-internal-key-2026}
+  jwt:
+    secret: ${JWT_SECRET:TransportTrafficSecretKeyForJwtSigningMustBeVeryLongAndSecure2026!}
+    expiration-ms: 86400000 # 24 hours
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha

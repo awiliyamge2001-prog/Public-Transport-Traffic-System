@@ -1,0 +1,457 @@
+{
+  "info": {
+    "_postman_id": "9a7f3e1b-8c4d-4e92-ba21-publictransport2026",
+    "name": "Public Transport & Traffic Management System API",
+    "description": "Complete Microservices REST Collection for Service-Oriented Computing Coursework.\nIncludes API Gateway routing, OAuth2/JWT token auth, rate limiting, and domain microservices (Auth, Transit, Traffic, Ticketing, Notifications).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{jwt_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "00. Auth & User Service",
+      "item": [
+        {
+          "name": "Login (Auto-sets JWT Token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.token) {",
+                  "    pm.environment.set('jwt_token', jsonData.token);",
+                  "    pm.environment.set('user_id', jsonData.userId);",
+                  "    console.log('JWT Token successfully stored:', jsonData.token);",
+                  "}",
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"email\": \"kamal@transport.lk\",\n    \"password\": \"password123\"\n}"
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/auth/login",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Register New Commuter",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"name\": \"Kasun Fernando\",\n    \"email\": \"kasun{{$randomInt}}@transport.lk\",\n    \"password\": \"password123\",\n    \"role\": \"COMMUTER\",\n    \"phone\": \"+94775551234\"\n}"
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/auth/register",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "Get All Registered Users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/auth/users",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "auth", "users"]
+            }
+          }
+        },
+        {
+          "name": "Get User By ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/auth/users/{{user_id}}",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "auth", "users", "{{user_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "01. Transit & Route Service",
+      "item": [
+        {
+          "name": "Get All Transit Routes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/transit/routes",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "transit", "routes"]
+            }
+          }
+        },
+        {
+          "name": "Filter Routes (Buses Only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/transit/routes?type=BUS",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "transit", "routes"],
+              "query": [{ "key": "type", "value": "BUS" }]
+            }
+          }
+        },
+        {
+          "name": "Create New Transit Route",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"routeNumber\": \"177\",\n    \"name\": \"Kollupitiya to Kaduwela\",\n    \"transportType\": \"BUS\",\n    \"origin\": \"Kollupitiya\",\n    \"destination\": \"Kaduwela\",\n    \"distanceKm\": 18.5,\n    \"estimatedDurationMinutes\": 50,\n    \"stops\": [\"Kollupitiya\", \"Town Hall\", \"Rajagiriya\", \"Battaramulla\", \"Malabe\", \"Kaduwela\"]\n}"
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/transit/routes",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "transit", "routes"]
+            }
+          }
+        },
+        {
+          "name": "Get Timetable Schedules",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/transit/schedules",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "transit", "schedules"]
+            }
+          }
+        },
+        {
+          "name": "Get Fleet Vehicles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/transit/vehicles",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "transit", "vehicles"]
+            }
+          }
+        },
+        {
+          "name": "Update Vehicle GPS Location",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/transit/vehicles/veh-bus-01/location?lat=6.9271&lng=79.8612&locationName=Galle%20Face",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "transit", "vehicles", "veh-bus-01", "location"],
+              "query": [
+                { "key": "lat", "value": "6.9271" },
+                { "key": "lng", "value": "79.8612" },
+                { "key": "locationName", "value": "Galle Face" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Traffic & Incident Service",
+      "item": [
+        {
+          "name": "Get Traffic Summary Overview",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/traffic/summary",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "traffic", "summary"]
+            }
+          }
+        },
+        {
+          "name": "Get Active Road Incidents",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/traffic/incidents",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "traffic", "incidents"]
+            }
+          }
+        },
+        {
+          "name": "Report New Hazard / Incident",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"title\": \"Traffic Signal Failure\",\n    \"location\": \"Borella Junction\",\n    \"severity\": \"MEDIUM\",\n    \"status\": \"ACTIVE\",\n    \"description\": \"Signals non-functional; traffic police manually directing vehicles.\",\n    \"latitude\": 6.9147,\n    \"longitude\": 79.8778,\n    \"estimatedClearanceMinutes\": 45\n}"
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/traffic/incidents",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "traffic", "incidents"]
+            }
+          }
+        },
+        {
+          "name": "Resolve Incident",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/traffic/incidents/inc-001/status?status=RESOLVED",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "traffic", "incidents", "inc-001", "status"],
+              "query": [{ "key": "status", "value": "RESOLVED" }]
+            }
+          }
+        },
+        {
+          "name": "Get Congestion Levels by Zone",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/traffic/congestion",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "traffic", "congestion"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Ticketing & Booking Service",
+      "item": [
+        {
+          "name": "Estimate Fare",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/tickets/fares/estimate?transportType=BUS&distanceKm=25.5",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "tickets", "fares", "estimate"],
+              "query": [
+                { "key": "transportType", "value": "BUS" },
+                { "key": "distanceKm", "value": "25.5" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Book Digital Ticket",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"userId\": \"{{user_id}}\",\n    \"routeId\": \"route-100\",\n    \"transportType\": \"BUS\",\n    \"origin\": \"Colombo Fort\",\n    \"destination\": \"Panadura\",\n    \"distanceKm\": 27.5\n}"
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/tickets/book",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "tickets", "book"]
+            }
+          }
+        },
+        {
+          "name": "Get User Tickets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/tickets/user/{{user_id}}",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "tickets", "user", "{{user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Validate Ticket at Turnstile",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/tickets/tkt-1001/validate",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "tickets", "tkt-1001", "validate"]
+            }
+          }
+        },
+        {
+          "name": "Cancel Ticket",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/tickets/tkt-1001/cancel",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "tickets", "tkt-1001", "cancel"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Notification & Alert Service",
+      "item": [
+        {
+          "name": "Broadcast Advisory to All Commuters",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"type\": \"TRAFFIC_ALERT\",\n    \"title\": \"Flooding Alert on Baseline Road\",\n    \"message\": \"Water levels rising near Dematagoda flyover. Divert through Maradana.\",\n    \"channel\": \"PUSH\"\n}"
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/notifications/broadcast",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "notifications", "broadcast"]
+            }
+          }
+        },
+        {
+          "name": "Send Direct Notification",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"userId\": \"{{user_id}}\",\n    \"type\": \"DELAY_WARNING\",\n    \"title\": \"Bus Delay on Route 100\",\n    \"message\": \"Your scheduled 07:30 AM bus is running 10 minutes late due to congestion.\",\n    \"channel\": \"SMS\"\n}"
+            },
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/notifications/send",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "notifications", "send"]
+            }
+          }
+        },
+        {
+          "name": "Get User Notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/notifications/user/{{user_id}}",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "notifications", "user", "{{user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Mark Notification Read",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/notifications/notif-001/read",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "notifications", "notif-001", "read"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Security & Isolation Tests",
+      "item": [
+        {
+          "name": "Direct Call Without API Key (Expected 403 Forbidden)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8082/api/v1/transit/routes",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8082",
+              "path": ["api", "v1", "transit", "routes"]
+            }
+          }
+        },
+        {
+          "name": "Direct Call With Valid X-API-KEY (Expected 200 OK)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [
+              { "key": "X-API-KEY", "value": "{{internal_api_key}}" }
+            ],
+            "url": {
+              "raw": "http://localhost:8082/api/v1/transit/routes",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8082",
+              "path": ["api", "v1", "transit", "routes"]
+            }
+          }
+        },
+        {
+          "name": "Gateway Call Without Bearer Token (Expected 401 Unauthorized)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway_url}}/api/v1/transit/routes",
+              "host": ["{{gateway_url}}"],
+              "path": ["api", "v1", "transit", "routes"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
