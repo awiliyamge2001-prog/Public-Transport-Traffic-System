@@ -4,7 +4,416 @@ const cors = require('cors');
 const path = require('path');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const swaggerUi = require('swagger-ui-express');
+const swaggerJsdoc = require('swagger-jsdoc');
 require('dotenv').config();
+
+// ─── Swagger / OpenAPI 3.0 Definition ────────────────────────────────────────
+const swaggerSpec = swaggerJsdoc({
+    definition: {
+        openapi: '3.0.0',
+        info: {
+            title: '🚍 Public Transport & Traffic Management System API',
+            version: '2.0.0',
+            description: `
+## Smart City Distributed Microservices Platform
+Complete REST API for the **Public Transport & Traffic Management System**.
+
+> **Base URL:** \`http://localhost:5000/api/v1\`
+
+### Authentication
+Use the **POST /auth/login** endpoint to get a JWT token, then click **Authorize** and paste it as:
+\`\`\`
+Bearer <your_token_here>
+\`\`\`
+
+### Microservices Included
+| Service | Port | Description |
+|---------|------|-------------|
+| Auth & User | 8081 | Identity & Access Management |
+| Transit & Fleet | 8082 | Routes, Schedules & GPS Telemetry |
+| Traffic & Incidents | 8083 | Road Hazards & Congestion Zones |
+| Ticketing & Fares | 8084 | Digital QR Passes & Fare Calculation |
+| Notifications | 8085 | Alerts & City Broadcasts |
+            `,
+            contact: { name: 'TransitFlow Dev Team', email: 'admin@transport.lk' },
+            license: { name: 'MIT' },
+        },
+        servers: [
+            { url: 'http://localhost:5000', description: '🟢 Local Development Server' },
+        ],
+        components: {
+            securitySchemes: {
+                bearerAuth: {
+                    type: 'http',
+                    scheme: 'bearer',
+                    bearerFormat: 'JWT',
+                    description: 'Enter JWT token from /api/v1/auth/login'
+                }
+            },
+            schemas: {
+                User: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', example: 'user-001' },
+                        name: { type: 'string', example: 'Kamal Perera' },
+                        email: { type: 'string', example: 'kamal@transport.lk' },
+                        role: { type: 'string', enum: ['COMMUTER', 'ADMIN', 'OPERATOR'], example: 'COMMUTER' },
+                        phone: { type: 'string', example: '+94771234567' },
+                        createdAt: { type: 'string', format: 'date-time' }
+                    }
+                },
+                Route: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', example: 'route-100' },
+                        routeNumber: { type: 'string', example: '100' },
+                        name: { type: 'string', example: 'Colombo Fort to Panadura' },
+                        transportType: { type: 'string', enum: ['BUS', 'TRAIN'], example: 'BUS' },
+                        origin: { type: 'string', example: 'Colombo Fort' },
+                        destination: { type: 'string', example: 'Panadura' },
+                        stops: { type: 'array', items: { type: 'string' } },
+                        distanceKm: { type: 'number', example: 27.5 },
+                        estimatedDurationMinutes: { type: 'integer', example: 65 },
+                        active: { type: 'boolean', example: true }
+                    }
+                },
+                Vehicle: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', example: 'veh-bus-01' },
+                        registrationNumber: { type: 'string', example: 'NB-4521' },
+                        type: { type: 'string', enum: ['BUS', 'TRAIN'], example: 'BUS' },
+                        capacity: { type: 'integer', example: 54 },
+                        currentLocation: { type: 'string', example: 'Bambalapitiya' },
+                        status: { type: 'string', enum: ['IN_SERVICE', 'MAINTENANCE', 'OUT_OF_SERVICE'], example: 'IN_SERVICE' },
+                        currentLatitude: { type: 'number', example: 6.8928 },
+                        currentLongitude: { type: 'number', example: 79.8553 }
+                    }
+                },
+                Incident: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', example: 'inc-001' },
+                        title: { type: 'string', example: 'Minor Collision on Galle Road' },
+                        location: { type: 'string', example: 'Kollupitiya Junction' },
+                        severity: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'], example: 'MEDIUM' },
+                        status: { type: 'string', enum: ['ACTIVE', 'CLEARED', 'MONITORING'], example: 'ACTIVE' },
+                        description: { type: 'string' },
+                        estimatedClearanceMinutes: { type: 'integer', example: 25 },
+                        reportedAt: { type: 'string', format: 'date-time' }
+                    }
+                },
+                CongestionZone: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', example: 'cong-001' },
+                        zoneName: { type: 'string', example: 'Galle Road (Colpetty)' },
+                        congestionLevel: { type: 'string', enum: ['FREE', 'MODERATE', 'HEAVY', 'CRITICAL'], example: 'HEAVY' },
+                        averageSpeedKmh: { type: 'number', example: 12 },
+                        delayMinutes: { type: 'integer', example: 18 },
+                        lastUpdated: { type: 'string', format: 'date-time' }
+                    }
+                },
+                Ticket: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', example: 'tkt-1001' },
+                        userId: { type: 'string', example: 'user-001' },
+                        routeId: { type: 'string', example: 'route-100' },
+                        transportType: { type: 'string', enum: ['BUS', 'TRAIN'], example: 'BUS' },
+                        origin: { type: 'string', example: 'Colombo Fort' },
+                        destination: { type: 'string', example: 'Moratuwa' },
+                        distanceKm: { type: 'number', example: 18.0 },
+                        fareAmount: { type: 'number', example: 105.0 },
+                        status: { type: 'string', enum: ['VALID', 'USED', 'CANCELLED'], example: 'VALID' },
+                        qrCode: { type: 'string', example: 'QR-TKT-1001-VAL-2026' }
+                    }
+                },
+                Notification: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', example: 'notif-001' },
+                        title: { type: 'string', example: 'Weather Advisory' },
+                        message: { type: 'string', example: 'Heavy rain expected in Colombo area.' },
+                        type: { type: 'string', enum: ['TRAFFIC_ALERT', 'DELAY_WARNING', 'WEATHER_ADVISORY', 'SYSTEM'], example: 'WEATHER_ADVISORY' },
+                        channel: { type: 'string', enum: ['PUSH', 'SMS', 'EMAIL'], example: 'PUSH' },
+                        isRead: { type: 'boolean', example: false },
+                        createdAt: { type: 'string', format: 'date-time' }
+                    }
+                },
+                ApiSuccess: {
+                    type: 'object',
+                    properties: {
+                        success: { type: 'boolean', example: true },
+                        message: { type: 'string', example: 'Operation successful' },
+                        data: { type: 'object' }
+                    }
+                },
+                ApiError: {
+                    type: 'object',
+                    properties: {
+                        success: { type: 'boolean', example: false },
+                        message: { type: 'string', example: 'Unauthorized' }
+                    }
+                }
+            }
+        },
+        security: [{ bearerAuth: [] }],
+        tags: [
+            { name: '🔐 Auth & Users', description: 'Authentication, registration, and user profile management' },
+            { name: '🚌 Transit & Fleet', description: 'Bus/Train routes, schedules, and vehicle GPS telemetry' },
+            { name: '🚦 Traffic & Incidents', description: 'Road hazard reports and congestion zone monitoring' },
+            { name: '🎟️ Ticketing & Fares', description: 'Digital QR pass booking and fare calculation' },
+            { name: '🔔 Notifications', description: 'City-wide alerts and personal notification feed' },
+            { name: '⚡ Health & Status', description: 'System health checks and service status' },
+        ],
+        paths: {
+            '/api/v1/auth/login': {
+                post: {
+                    tags: ['🔐 Auth & Users'],
+                    summary: 'Login and get JWT token',
+                    description: 'Authenticate with email and password to receive a JWT Bearer token. Use the token in all secured endpoints.',
+                    security: [],
+                    requestBody: {
+                        required: true,
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    required: ['email', 'password'],
+                                    properties: {
+                                        email: { type: 'string', example: 'kamal@transport.lk' },
+                                        password: { type: 'string', example: 'password123' }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    responses: {
+                        200: { description: 'Login successful — JWT token returned', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, token: { type: 'string' }, user: { '$ref': '#/components/schemas/User' } } } } } },
+                        401: { description: 'Invalid credentials', content: { 'application/json': { schema: { '$ref': '#/components/schemas/ApiError' } } } }
+                    }
+                }
+            },
+            '/api/v1/auth/register': {
+                post: {
+                    tags: ['🔐 Auth & Users'],
+                    summary: 'Register a new commuter',
+                    security: [],
+                    requestBody: {
+                        required: true,
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    required: ['name', 'email', 'password'],
+                                    properties: {
+                                        name: { type: 'string', example: 'Nimal Silva' },
+                                        email: { type: 'string', example: 'nimal@transport.lk' },
+                                        password: { type: 'string', example: 'mypassword123' },
+                                        phone: { type: 'string', example: '+94712345678' }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    responses: {
+                        201: { description: 'User registered successfully', content: { 'application/json': { schema: { '$ref': '#/components/schemas/ApiSuccess' } } } },
+                        400: { description: 'Email already exists or invalid data' }
+                    }
+                }
+            },
+            '/api/v1/auth/users': {
+                get: {
+                    tags: ['🔐 Auth & Users'],
+                    summary: 'List all registered users (Admin only)',
+                    security: [{ bearerAuth: [] }],
+                    responses: {
+                        200: { description: 'List of all users', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, count: { type: 'integer' }, users: { type: 'array', items: { '$ref': '#/components/schemas/User' } } } } } } },
+                        401: { description: 'JWT token missing or invalid' }
+                    }
+                }
+            },
+            '/api/v1/transit/routes': {
+                get: {
+                    tags: ['🚌 Transit & Fleet'],
+                    summary: 'Get all bus and train routes',
+                    security: [{ bearerAuth: [] }],
+                    parameters: [
+                        { name: 'type', in: 'query', schema: { type: 'string', enum: ['BUS', 'TRAIN'] }, description: 'Filter by transport type' }
+                    ],
+                    responses: {
+                        200: { description: 'List of routes', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, count: { type: 'integer' }, routes: { type: 'array', items: { '$ref': '#/components/schemas/Route' } } } } } } }
+                    }
+                }
+            },
+            '/api/v1/transit/vehicles': {
+                get: {
+                    tags: ['🚌 Transit & Fleet'],
+                    summary: 'Get active fleet GPS telemetry',
+                    security: [{ bearerAuth: [] }],
+                    responses: {
+                        200: { description: 'Vehicle fleet status', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, count: { type: 'integer' }, vehicles: { type: 'array', items: { '$ref': '#/components/schemas/Vehicle' } } } } } } }
+                    }
+                }
+            },
+            '/api/v1/traffic/incidents': {
+                get: {
+                    tags: ['🚦 Traffic & Incidents'],
+                    summary: 'Get all active road incidents',
+                    security: [{ bearerAuth: [] }],
+                    parameters: [
+                        { name: 'severity', in: 'query', schema: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] }, description: 'Filter by severity level' },
+                        { name: 'status', in: 'query', schema: { type: 'string', enum: ['ACTIVE', 'CLEARED', 'MONITORING'] }, description: 'Filter by status' }
+                    ],
+                    responses: {
+                        200: { description: 'List of incidents', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, count: { type: 'integer' }, incidents: { type: 'array', items: { '$ref': '#/components/schemas/Incident' } } } } } } }
+                    }
+                },
+                post: {
+                    tags: ['🚦 Traffic & Incidents'],
+                    summary: 'Report a new traffic incident',
+                    security: [{ bearerAuth: [] }],
+                    requestBody: {
+                        required: true,
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    required: ['title', 'location', 'severity'],
+                                    properties: {
+                                        title: { type: 'string', example: 'Tree fall blocking lane' },
+                                        location: { type: 'string', example: 'Galle Road, Bambalapitiya' },
+                                        severity: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'], example: 'MEDIUM' },
+                                        description: { type: 'string', example: 'Large tree blocking the left lane.' },
+                                        estimatedClearanceMinutes: { type: 'integer', example: 30 }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    responses: {
+                        201: { description: 'Incident reported successfully', content: { 'application/json': { schema: { '$ref': '#/components/schemas/ApiSuccess' } } } }
+                    }
+                }
+            },
+            '/api/v1/traffic/congestion': {
+                get: {
+                    tags: ['🚦 Traffic & Incidents'],
+                    summary: 'Get live congestion zones',
+                    security: [{ bearerAuth: [] }],
+                    responses: {
+                        200: { description: 'Congestion zone data', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, count: { type: 'integer' }, congestionZones: { type: 'array', items: { '$ref': '#/components/schemas/CongestionZone' } } } } } } }
+                    }
+                }
+            },
+            '/api/v1/tickets/book': {
+                post: {
+                    tags: ['🎟️ Ticketing & Fares'],
+                    summary: 'Book a digital transit pass',
+                    description: 'Books a QR-coded digital ticket. Fare is auto-calculated as: **BaseFare + (DistanceKm × PerKmRate)**.',
+                    security: [{ bearerAuth: [] }],
+                    requestBody: {
+                        required: true,
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    required: ['userId', 'routeId', 'origin', 'destination', 'distanceKm', 'transportType'],
+                                    properties: {
+                                        userId: { type: 'string', example: 'user-001' },
+                                        routeId: { type: 'string', example: 'route-100' },
+                                        transportType: { type: 'string', enum: ['BUS', 'TRAIN'], example: 'BUS' },
+                                        origin: { type: 'string', example: 'Colombo Fort' },
+                                        destination: { type: 'string', example: 'Moratuwa' },
+                                        distanceKm: { type: 'number', example: 18.0 }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    responses: {
+                        201: { description: 'Ticket booked and QR pass generated', content: { 'application/json': { schema: { '$ref': '#/components/schemas/Ticket' } } } }
+                    }
+                }
+            },
+            '/api/v1/tickets/user/{userId}': {
+                get: {
+                    tags: ['🎟️ Ticketing & Fares'],
+                    summary: "Get user's ticket history",
+                    security: [{ bearerAuth: [] }],
+                    parameters: [{ name: 'userId', in: 'path', required: true, schema: { type: 'string' }, example: 'user-001' }],
+                    responses: {
+                        200: { description: 'User tickets list', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, tickets: { type: 'array', items: { '$ref': '#/components/schemas/Ticket' } } } } } } }
+                    }
+                }
+            },
+            '/api/v1/tickets/{id}/validate': {
+                post: {
+                    tags: ['🎟️ Ticketing & Fares'],
+                    summary: 'Validate QR pass at turnstile',
+                    security: [{ bearerAuth: [] }],
+                    parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, example: 'tkt-1001' }],
+                    requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { qrCode: { type: 'string', example: 'QR-TKT-1001-VAL-2026' } } } } } },
+                    responses: {
+                        200: { description: 'Ticket validated successfully' },
+                        400: { description: 'Invalid or already used ticket' }
+                    }
+                }
+            },
+            '/api/v1/notifications/broadcast': {
+                post: {
+                    tags: ['🔔 Notifications'],
+                    summary: 'Broadcast city-wide public alert',
+                    security: [{ bearerAuth: [] }],
+                    requestBody: {
+                        required: true,
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    required: ['title', 'message', 'type'],
+                                    properties: {
+                                        title: { type: 'string', example: 'Service Disruption Alert' },
+                                        message: { type: 'string', example: 'Coastal rail line suspended due to flooding.' },
+                                        type: { type: 'string', enum: ['TRAFFIC_ALERT', 'DELAY_WARNING', 'WEATHER_ADVISORY', 'SYSTEM'], example: 'DELAY_WARNING' },
+                                        channel: { type: 'string', enum: ['PUSH', 'SMS', 'EMAIL'], example: 'PUSH' }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    responses: {
+                        201: { description: 'Broadcast sent successfully', content: { 'application/json': { schema: { '$ref': '#/components/schemas/ApiSuccess' } } } }
+                    }
+                }
+            },
+            '/api/v1/notifications/user/{userId}': {
+                get: {
+                    tags: ['🔔 Notifications'],
+                    summary: 'Get personal notification feed',
+                    security: [{ bearerAuth: [] }],
+                    parameters: [{ name: 'userId', in: 'path', required: true, schema: { type: 'string' }, example: 'user-001' }],
+                    responses: {
+                        200: { description: 'User notification list', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, unreadCount: { type: 'integer' }, notifications: { type: 'array', items: { '$ref': '#/components/schemas/Notification' } } } } } } }
+                    }
+                }
+            },
+            '/api/v1/health': {
+                get: {
+                    tags: ['⚡ Health & Status'],
+                    summary: 'System health check',
+                    security: [],
+                    responses: {
+                        200: { description: 'All services online', content: { 'application/json': { schema: { type: 'object', properties: { status: { type: 'string', example: 'HEALTHY' }, services: { type: 'object' }, timestamp: { type: 'string', format: 'date-time' } } } } } }
+                    }
+                }
+            }
+        }
+    },
+    apis: []
+});
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -17,6 +426,27 @@ let isMongoConnected = false;
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'client-app', 'public')));
+
+// ─── Swagger UI Route ─────────────────────────────────────────────────────────
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+    customCss: `
+        .swagger-ui .topbar { background: linear-gradient(135deg, #0d3b6e, #1a6bb5); }
+        .swagger-ui .topbar .topbar-wrapper { padding: 10px 20px; }
+        .swagger-ui .info h2 { color: #0d3b6e; }
+        .swagger-ui .opblock.opblock-post .opblock-summary { border-color: #49cc90; }
+        .swagger-ui .opblock.opblock-get .opblock-summary { border-color: #61affe; }
+        .swagger-ui .btn.authorize { background-color: #1a6bb5; border-color: #1a6bb5; }
+    `,
+    customSiteTitle: '🚍 TransitFlow API Docs',
+    swaggerOptions: {
+        persistAuthorization: true,
+        displayRequestDuration: true,
+        docExpansion: 'list',
+        filter: true,
+        tryItOutEnabled: true
+    }
+}));
+app.get('/api-docs.json', (req, res) => res.json(swaggerSpec));
 
 // ----------------------------------------------------
 // IN-MEMORY FALLBACK STORE (Active whenever MongoDB is connecting/offline)
