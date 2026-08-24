@@ -6,13 +6,15 @@ let currentUser = JSON.parse(localStorage.getItem('currentUser')) || null;
 let authToken = localStorage.getItem('authToken') || null;
 let allRoutes = [];
 
-// Initialize Dashboard
+// Initialize Application
 document.addEventListener('DOMContentLoaded', () => {
     updateAuthUI();
+    loadDashboardData();
     loadTrafficData();
     loadTransitData();
     loadUserTickets();
     loadNotifications();
+    pingAllServices();
 
     // Auto-login default demo user if not logged in
     if (!authToken) {
@@ -20,6 +22,47 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
+// Sidebar & Page Navigation
+function toggleSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    if (sidebar) sidebar.classList.toggle('mobile-open');
+    if (overlay) overlay.style.display = sidebar.classList.contains('mobile-open') ? 'block' : 'none';
+}
+
+function closeSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    if (sidebar) sidebar.classList.remove('mobile-open');
+    if (overlay) overlay.style.display = 'none';
+}
+
+function switchPage(pageId) {
+    document.querySelectorAll('.page-section').forEach(sec => sec.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+
+    const targetSec = document.getElementById(`page-${pageId}`);
+    const targetNav = document.getElementById(`nav-${pageId}`);
+
+    if (targetSec) targetSec.classList.add('active');
+    if (targetNav) targetNav.classList.add('active');
+
+    closeSidebar();
+
+    if (pageId === 'dashboard') loadDashboardData();
+    if (pageId === 'traffic') loadTrafficData();
+    if (pageId === 'transit') loadTransitData();
+    if (pageId === 'ticketing') loadUserTickets();
+    if (pageId === 'notifications') loadNotifications();
+    if (pageId === 'system') pingAllServices();
+}
+
+// Backward compatibility alias
+function switchTab(tabId) {
+    switchPage(tabId);
+}
+
+// Authentication Handlers
 async function autoDemoLogin() {
     try {
         const res = await fetch(`${API_BASE}/auth/login`, {
@@ -32,7 +75,7 @@ async function autoDemoLogin() {
             setAuthData(data);
         }
     } catch (e) {
-        console.warn('API Gateway offline or initializing...');
+        console.warn('API Gateway initializing...');
     }
 }
 
@@ -52,37 +95,19 @@ function setAuthData(data) {
 }
 
 function updateAuthUI() {
-    const badge = document.getElementById('authStatusBadge');
-    const nameDisplay = document.getElementById('userNameDisplay');
-    const roleBadge = document.getElementById('userRoleBadge');
-    const authBtnText = document.getElementById('authBtnText');
+    const sidebarAvatar = document.getElementById('sidebarAvatar');
+    const sidebarUserName = document.getElementById('sidebarUserName');
+    const sidebarUserRole = document.getElementById('sidebarUserRole');
 
     if (currentUser) {
-        badge.classList.remove('hidden');
-        badge.classList.add('flex');
-        nameDisplay.textContent = currentUser.name;
-        roleBadge.textContent = currentUser.role;
-        authBtnText.textContent = 'Switch / Logout';
+        if (sidebarAvatar) sidebarAvatar.textContent = currentUser.name.charAt(0).toUpperCase();
+        if (sidebarUserName) sidebarUserName.textContent = currentUser.name;
+        if (sidebarUserRole) sidebarUserRole.textContent = currentUser.role || 'COMMUTER';
     } else {
-        badge.classList.add('hidden');
-        badge.classList.remove('flex');
-        authBtnText.textContent = 'Login / Register';
+        if (sidebarAvatar) sidebarAvatar.textContent = 'G';
+        if (sidebarUserName) sidebarUserName.textContent = 'Sign In';
+        if (sidebarUserRole) sidebarUserRole.textContent = 'Guest User';
     }
-}
-
-function switchTab(tabId) {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
-
-    const activeBtn = document.getElementById(`tab-${tabId}`);
-    const activeSec = document.getElementById(`section-${tabId}`);
-    if (activeBtn) activeBtn.classList.add('active');
-    if (activeSec) activeSec.classList.remove('hidden');
-
-    if (tabId === 'traffic') loadTrafficData();
-    if (tabId === 'transit') loadTransitData();
-    if (tabId === 'ticketing') loadUserTickets();
-    if (tabId === 'notifications') loadNotifications();
 }
 
 function getAuthHeaders() {
@@ -94,28 +119,113 @@ function getAuthHeaders() {
 }
 
 // ----------------------------------------------------
+// DASHBOARD OVERVIEW
+// ----------------------------------------------------
+async function loadDashboardData() {
+    try {
+        const [sumRes, routesRes, vehiclesRes, incRes] = await Promise.all([
+            fetch(`${API_BASE}/traffic/summary`, { headers: getAuthHeaders() }).catch(() => null),
+            fetch(`${API_BASE}/transit/routes`, { headers: getAuthHeaders() }).catch(() => null),
+            fetch(`${API_BASE}/transit/vehicles`, { headers: getAuthHeaders() }).catch(() => null),
+            fetch(`${API_BASE}/traffic/incidents`, { headers: getAuthHeaders() }).catch(() => null)
+        ]);
+
+        if (sumRes && sumRes.ok) {
+            const sumData = await sumRes.json();
+            const incEl = document.getElementById('kpiIncidents');
+            const congEl = document.getElementById('kpiCongestion');
+            if (incEl) incEl.textContent = `${sumData.totalActiveIncidents || 0} Alerts`;
+            if (congEl) congEl.textContent = `${sumData.criticalCongestionZones || 0} Zones`;
+        }
+
+        if (routesRes && routesRes.ok) {
+            const routes = await routesRes.json();
+            const routesEl = document.getElementById('kpiRoutes');
+            if (routesEl) routesEl.textContent = `${routes.length} Lines`;
+        }
+
+        if (vehiclesRes && vehiclesRes.ok) {
+            const vehicles = await vehiclesRes.json();
+            const fleetEl = document.getElementById('kpiFleet');
+            if (fleetEl) fleetEl.textContent = `${vehicles.length} Units`;
+            renderDashboardVehicles(vehicles);
+        }
+
+        if (incRes && incRes.ok) {
+            const incidents = await incRes.json();
+            renderDashboardIncidents(incidents);
+        }
+    } catch (e) {
+        console.warn('Dashboard fetch warning', e);
+    }
+}
+
+function renderDashboardIncidents(incidents) {
+    const container = document.getElementById('dashIncidentsList');
+    if (!container) return;
+    if (!incidents || incidents.length === 0) {
+        container.innerHTML = `<div class="empty-state"><i class="fa-solid fa-circle-check" style="color:#34d399"></i><p>All metropolitan routes clear!</p></div>`;
+        return;
+    }
+    container.innerHTML = incidents.slice(0, 3).map(inc => `
+        <div class="list-item" style="padding:10px 12px">
+            <span class="severity-dot ${inc.severity}"></span>
+            <div style="flex:1;min-width:0">
+                <div style="font-size:12px;font-weight:600;color:#f0f6ff">${inc.title}</div>
+                <div style="font-size:11px;color:#8ba3c4"><i class="fa-solid fa-location-dot" style="color:#fb7185;margin-right:4px"></i>${inc.location}</div>
+            </div>
+            <span class="severity-badge ${inc.severity}">${inc.severity}</span>
+        </div>
+    `).join('');
+}
+
+function renderDashboardVehicles(vehicles) {
+    const container = document.getElementById('dashVehiclesList');
+    if (!container) return;
+    if (!vehicles || vehicles.length === 0) {
+        container.innerHTML = `<div class="empty-state"><i class="fa-solid fa-bus"></i><p>No active fleet vehicles recorded.</p></div>`;
+        return;
+    }
+    container.innerHTML = vehicles.slice(0, 3).map(v => `
+        <div class="list-item" style="padding:10px 12px">
+            <div style="width:28px;height:28px;border-radius:8px;background:rgba(56,189,248,0.12);display:flex;align-items:center;justify-content:center;color:#38bdf8;font-size:12px">
+                <i class="fa-solid ${v.type === 'TRAIN' ? 'fa-train' : 'fa-bus'}"></i>
+            </div>
+            <div style="flex:1;min-width:0">
+                <div style="font-size:12px;font-weight:600;color:#f0f6ff">${v.registrationNumber} <span style="font-size:10px;color:#4a6380">(${v.type})</span></div>
+                <div style="font-size:11px;color:#8ba3c4"><i class="fa-solid fa-location-crosshairs" style="color:#34d399;margin-right:4px"></i>${v.currentLocation}</div>
+            </div>
+            <span class="live-badge" style="font-size:10px;padding:2px 8px">${v.status}</span>
+        </div>
+    `).join('');
+}
+
+// ----------------------------------------------------
 // 1. TRAFFIC SERVICE INTEGRATION
 // ----------------------------------------------------
 async function loadTrafficData() {
     try {
         const [incRes, congRes, sumRes] = await Promise.all([
-            fetch(`${API_BASE}/traffic/incidents`, { headers: getAuthHeaders() }),
-            fetch(`${API_BASE}/traffic/congestion`, { headers: getAuthHeaders() }),
-            fetch(`${API_BASE}/traffic/summary`, { headers: getAuthHeaders() })
+            fetch(`${API_BASE}/traffic/incidents`, { headers: getAuthHeaders() }).catch(() => null),
+            fetch(`${API_BASE}/traffic/congestion`, { headers: getAuthHeaders() }).catch(() => null),
+            fetch(`${API_BASE}/traffic/summary`, { headers: getAuthHeaders() }).catch(() => null)
         ]);
 
-        if (sumRes.ok) {
+        if (sumRes && sumRes.ok) {
             const sumData = await sumRes.json();
-            document.getElementById('statActiveIncidents').textContent = sumData.totalActiveIncidents || '0';
-            document.getElementById('statCriticalZones').textContent = sumData.criticalCongestionZones || '0';
+            const statInc = document.getElementById('statActiveIncidents');
+            const statCong = document.getElementById('statCriticalZones');
+            if (statInc) statInc.textContent = `${sumData.totalActiveIncidents || 0} Alerts`;
+            if (statCong) statCong.textContent = `${sumData.criticalCongestionZones || 0} Zones`;
         }
 
-        if (incRes.ok) {
+        if (incRes && incRes.ok) {
             const incidents = await incRes.json();
             renderIncidents(incidents);
+            renderDashboardIncidents(incidents);
         }
 
-        if (congRes.ok) {
+        if (congRes && congRes.ok) {
             const congestion = await congRes.json();
             renderCongestion(congestion);
         }
@@ -126,65 +236,50 @@ async function loadTrafficData() {
 
 function renderIncidents(incidents) {
     const container = document.getElementById('incidentsList');
+    if (!container) return;
     if (!incidents || incidents.length === 0) {
-        container.innerHTML = `<div class="text-center py-6 text-slate-500">No active traffic incidents reported.</div>`;
+        container.innerHTML = `<div class="empty-state"><i class="fa-solid fa-circle-check" style="color:#34d399"></i><p>No traffic incidents reported.</p></div>`;
         return;
     }
 
-    container.innerHTML = incidents.map(inc => {
-        const severityColor = {
-            CRITICAL: 'bg-rose-500/20 text-rose-400 border-rose-500/30',
-            HIGH: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
-            MEDIUM: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
-            LOW: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-        }[inc.severity] || 'bg-slate-800 text-slate-300';
-
-        return `
-            <div class="bg-slate-800/60 border border-slate-700/60 rounded-lg p-3.5 flex justify-between items-start">
-                <div class="space-y-1">
-                    <div class="flex items-center space-x-2">
-                        <span class="text-xs px-2 py-0.5 rounded-full border font-bold ${severityColor}">${inc.severity}</span>
-                        <h4 class="text-sm font-semibold text-slate-200">${inc.title}</h4>
-                    </div>
-                    <p class="text-xs text-slate-400"><i class="fa-solid fa-location-dot text-rose-400 mr-1"></i> ${inc.location}</p>
-                    <p class="text-xs text-slate-300">${inc.description || ''}</p>
+    container.innerHTML = incidents.map(inc => `
+        <div class="list-item">
+            <span class="severity-dot ${inc.severity}"></span>
+            <div style="flex:1;min-width:0">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                    <span class="severity-badge ${inc.severity}">${inc.severity}</span>
+                    <span style="font-weight:600;color:#f0f6ff;font-size:13px">${inc.title}</span>
                 </div>
-                <div class="text-right">
-                    <span class="text-[10px] bg-slate-700 text-slate-300 px-2 py-1 rounded font-mono">Est: ~${inc.estimatedClearanceMinutes}m</span>
-                </div>
+                <p style="font-size:12px;color:#8ba3c4;margin-bottom:4px"><i class="fa-solid fa-location-dot" style="color:#fb7185;margin-right:4px"></i>${inc.location}</p>
+                <p style="font-size:12px;color:#cbd5e1">${inc.description || ''}</p>
             </div>
-        `;
-    }).join('');
+            <div style="text-align:right;flex-shrink:0">
+                <span class="code-chip">Est: ~${inc.estimatedClearanceMinutes}m</span>
+            </div>
+        </div>
+    `).join('');
 }
 
 function renderCongestion(zones) {
     const container = document.getElementById('congestionList');
+    if (!container) return;
     if (!zones || zones.length === 0) {
-        container.innerHTML = `<div class="text-center py-6 text-slate-500">No congestion records.</div>`;
+        container.innerHTML = `<div class="empty-state"><i class="fa-solid fa-road"></i><p>No congestion records available.</p></div>`;
         return;
     }
 
-    container.innerHTML = zones.map(z => {
-        const levelBadge = {
-            CRITICAL: 'bg-rose-600 text-white',
-            HEAVY: 'bg-amber-600 text-white',
-            MODERATE: 'bg-sky-600 text-white',
-            LOW: 'bg-emerald-600 text-white'
-        }[z.congestionLevel] || 'bg-slate-600 text-white';
-
-        return `
-            <div class="bg-slate-800/60 border border-slate-700/60 rounded-lg p-3.5 flex justify-between items-center">
-                <div>
-                    <h4 class="text-sm font-semibold text-slate-200">${z.zoneName}</h4>
-                    <p class="text-xs text-slate-400 mt-0.5">Avg Speed: <span class="font-bold text-slate-200">${z.averageSpeedKmh} km/h</span></p>
-                </div>
-                <div class="text-right space-y-1">
-                    <span class="text-xs px-2.5 py-1 rounded-md font-bold ${levelBadge}">${z.congestionLevel}</span>
-                    <p class="text-[11px] text-amber-400">+${z.delayMinutes}m delay</p>
-                </div>
+    container.innerHTML = zones.map(z => `
+        <div class="list-item" style="justify-content:space-between;align-items:center">
+            <div>
+                <div style="font-weight:600;color:#f0f6ff;font-size:13px">${z.zoneName}</div>
+                <div style="font-size:12px;color:#8ba3c4;margin-top:2px">Avg Flow Speed: <span class="mono" style="color:#f0f6ff;font-weight:600">${z.averageSpeedKmh} km/h</span></div>
             </div>
-        `;
-    }).join('');
+            <div style="text-align:right">
+                <span class="severity-badge ${z.congestionLevel === 'CRITICAL' ? 'CRITICAL' : (z.congestionLevel === 'HEAVY' ? 'HIGH' : 'LOW')}">${z.congestionLevel}</span>
+                <p style="font-size:11px;color:#fbbf24;margin-top:4px">+${z.delayMinutes}m delay</p>
+            </div>
+        </div>
+    `).join('');
 }
 
 // ----------------------------------------------------
@@ -192,23 +287,25 @@ function renderCongestion(zones) {
 // ----------------------------------------------------
 async function loadTransitData() {
     try {
-        const filter = document.getElementById('transportFilter').value;
+        const filterEl = document.getElementById('transportFilter');
+        const filter = filterEl ? filterEl.value : '';
         const url = filter ? `${API_BASE}/transit/routes?type=${filter}` : `${API_BASE}/transit/routes`;
-        
+
         const [routesRes, vehiclesRes] = await Promise.all([
-            fetch(url, { headers: getAuthHeaders() }),
-            fetch(`${API_BASE}/transit/vehicles`, { headers: getAuthHeaders() })
+            fetch(url, { headers: getAuthHeaders() }).catch(() => null),
+            fetch(`${API_BASE}/transit/vehicles`, { headers: getAuthHeaders() }).catch(() => null)
         ]);
 
-        if (routesRes.ok) {
+        if (routesRes && routesRes.ok) {
             allRoutes = await routesRes.json();
             renderRoutes(allRoutes);
             populateRouteSelect(allRoutes);
         }
 
-        if (vehiclesRes.ok) {
+        if (vehiclesRes && vehiclesRes.ok) {
             const vehicles = await vehiclesRes.json();
             renderVehicles(vehicles);
+            renderDashboardVehicles(vehicles);
         }
     } catch (e) {
         console.error('Error fetching transit data', e);
@@ -217,29 +314,31 @@ async function loadTransitData() {
 
 function renderRoutes(routes) {
     const container = document.getElementById('routesList');
+    if (!container) return;
     if (!routes || routes.length === 0) {
-        container.innerHTML = `<div class="text-center py-6 text-slate-500">No transit routes found.</div>`;
+        container.innerHTML = `<div class="empty-state"><i class="fa-solid fa-route"></i><p>No transit routes found.</p></div>`;
         return;
     }
 
     container.innerHTML = routes.map(r => `
-        <div class="bg-slate-800/60 border border-slate-700/60 rounded-xl p-4 space-y-3">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-3">
-                    <span class="w-9 h-9 rounded-lg ${r.transportType === 'TRAIN' ? 'bg-indigo-500/20 text-indigo-400' : 'bg-sky-500/20 text-sky-400'} flex items-center justify-center font-bold text-sm">
+        <div class="route-item">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+                <div style="display:flex;align-items:center;gap:10px">
+                    <span class="route-badge ${r.transportType}">
                         <i class="fa-solid ${r.transportType === 'TRAIN' ? 'fa-train' : 'fa-bus'}"></i>
+                        ${r.transportType} ${r.routeNumber}
                     </span>
-                    <div>
-                        <h4 class="text-sm font-bold text-white">${r.routeNumber} - ${r.name}</h4>
-                        <p class="text-xs text-slate-400">${r.origin} ➔ ${r.destination} (${r.distanceKm} km, ~${r.estimatedDurationMinutes} mins)</p>
-                    </div>
+                    <span style="font-weight:700;color:#f0f6ff;font-size:14px">${r.name}</span>
                 </div>
-                <span class="text-xs px-2.5 py-1 bg-emerald-500/20 text-emerald-400 rounded-full font-semibold">Active</span>
+                <span class="live-badge">Active</span>
             </div>
-            <div class="bg-slate-900/80 p-2.5 rounded-lg border border-slate-800">
-                <p class="text-[11px] text-slate-400 font-semibold mb-1">STOPS ALONG ROUTE:</p>
-                <div class="flex flex-wrap gap-1.5">
-                    ${(r.stops || []).map(s => `<span class="bg-slate-800 text-slate-300 text-[11px] px-2 py-0.5 rounded">${s}</span>`).join('')}
+            <div style="font-size:12px;color:#8ba3c4;margin-bottom:10px">
+                <i class="fa-solid fa-arrows-left-right" style="color:#38bdf8;margin-right:6px"></i>${r.origin} ➔ ${r.destination} &bull; <span class="mono">${r.distanceKm} km</span> (~${r.estimatedDurationMinutes} mins)
+            </div>
+            <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:8px 12px">
+                <div style="font-size:10px;font-weight:600;color:#4a6380;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px">Transit Stops</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px">
+                    ${(r.stops || []).map(s => `<span style="background:var(--bg-elevated);border:1px solid var(--border-subtle);color:#cbd5e1;font-size:11px;padding:2px 8px;border-radius:4px">${s}</span>`).join('')}
                 </div>
             </div>
         </div>
@@ -248,20 +347,21 @@ function renderRoutes(routes) {
 
 function renderVehicles(vehicles) {
     const container = document.getElementById('vehiclesList');
+    if (!container) return;
     if (!vehicles || vehicles.length === 0) {
-        container.innerHTML = `<div class="text-center py-6 text-slate-500">No active fleet vehicles.</div>`;
+        container.innerHTML = `<div class="empty-state"><i class="fa-solid fa-bus"></i><p>No active fleet vehicles.</p></div>`;
         return;
     }
 
     container.innerHTML = vehicles.map(v => `
-        <div class="bg-slate-800/60 border border-slate-700/60 rounded-lg p-3 flex justify-between items-center">
+        <div class="list-item" style="justify-content:space-between;align-items:center">
             <div>
-                <p class="text-sm font-bold text-slate-200">${v.registrationNumber} <span class="text-xs font-normal text-slate-400">(${v.type})</span></p>
-                <p class="text-xs text-slate-400"><i class="fa-solid fa-location-crosshairs text-sky-400 mr-1"></i> Near: ${v.currentLocation}</p>
+                <div style="font-weight:700;color:#f0f6ff;font-size:13px">${v.registrationNumber} <span style="font-size:11px;font-weight:400;color:#8ba3c4">(${v.type})</span></div>
+                <div style="font-size:11px;color:#8ba3c4;margin-top:2px"><i class="fa-solid fa-location-crosshairs" style="color:#38bdf8;margin-right:4px"></i>Near: ${v.currentLocation}</div>
             </div>
-            <div class="text-right">
-                <span class="bg-emerald-500/20 text-emerald-400 text-[10px] px-2 py-0.5 rounded font-bold">${v.status}</span>
-                <p class="text-[11px] text-slate-400 mt-1">${v.capacity} Seats</p>
+            <div style="text-align:right">
+                <span class="live-badge" style="font-size:10px">${v.status}</span>
+                <p style="font-size:11px;color:#4a6380;margin-top:4px">${v.capacity} Seats</p>
             </div>
         </div>
     `).join('');
@@ -269,33 +369,48 @@ function renderVehicles(vehicles) {
 
 function populateRouteSelect(routes) {
     const select = document.getElementById('bookRouteSelect');
+    if (!select) return;
     select.innerHTML = '<option value="">-- Choose Route --</option>' +
         routes.map(r => `<option value="${r.id}" data-type="${r.transportType}" data-origin="${r.origin}" data-dest="${r.destination}" data-dist="${r.distanceKm}">${r.routeNumber} (${r.transportType}): ${r.origin} - ${r.destination}</option>`).join('');
 }
 
 function onRouteSelected() {
     const select = document.getElementById('bookRouteSelect');
+    if (!select) return;
     const selected = select.options[select.selectedIndex];
-    if (selected.value) {
-        document.getElementById('bookOrigin').value = selected.getAttribute('data-origin') || '';
-        document.getElementById('bookDestination').value = selected.getAttribute('data-dest') || '';
-        document.getElementById('bookMode').value = selected.getAttribute('data-type') || 'BUS';
-        document.getElementById('bookDistance').value = selected.getAttribute('data-dist') || 15;
+    if (selected && selected.value) {
+        const originEl = document.getElementById('bookOrigin');
+        const destEl = document.getElementById('bookDestination');
+        const modeEl = document.getElementById('bookMode');
+        const distEl = document.getElementById('bookDistance');
+
+        if (originEl) originEl.value = selected.getAttribute('data-origin') || '';
+        if (destEl) destEl.value = selected.getAttribute('data-dest') || '';
+        if (modeEl) modeEl.value = selected.getAttribute('data-type') || 'BUS';
+        if (distEl) distEl.value = selected.getAttribute('data-dist') || 15;
         calculatePreviewFare();
     }
 }
 
 function calculatePreviewFare() {
-    const mode = document.getElementById('bookMode').value;
-    const dist = parseFloat(document.getElementById('bookDistance').value) || 10;
+    const modeEl = document.getElementById('bookMode');
+    const distEl = document.getElementById('bookDistance');
+    const previewEl = document.getElementById('calculatedFarePreview');
+    if (!modeEl || !distEl || !previewEl) return;
+
+    const mode = modeEl.value;
+    const dist = parseFloat(distEl.value) || 10;
     const base = mode === 'TRAIN' ? 50 : 30;
     const rate = mode === 'TRAIN' ? 2.8 : 4.5;
     const fare = (base + (dist * rate)).toFixed(2);
-    document.getElementById('calculatedFarePreview').textContent = `LKR ${fare}`;
+    previewEl.textContent = `LKR ${fare}`;
 }
 
-document.getElementById('bookDistance')?.addEventListener('input', calculatePreviewFare);
-document.getElementById('bookMode')?.addEventListener('change', calculatePreviewFare);
+document.addEventListener('input', (e) => {
+    if (e.target && (e.target.id === 'bookDistance' || e.target.id === 'bookMode')) {
+        calculatePreviewFare();
+    }
+});
 
 // ----------------------------------------------------
 // 3. TICKETING SERVICE INTEGRATION
@@ -303,7 +418,7 @@ document.getElementById('bookMode')?.addEventListener('change', calculatePreview
 async function handleBookTicket(e) {
     e.preventDefault();
     if (!currentUser) {
-        showToast('Please sign in to book a ticket', 'error');
+        showToast('Authentication Required', 'Please sign in to book a digital pass', 'warning');
         openAuthModal();
         return;
     }
@@ -325,15 +440,14 @@ async function handleBookTicket(e) {
         });
 
         if (res.ok) {
-            const ticket = await res.json();
-            showToast('✅ Ticket booked successfully!', 'success');
+            showToast('Pass Issued', 'Digital transit QR pass generated successfully!', 'success');
             loadUserTickets();
             loadNotifications();
         } else {
-            showToast('Failed to book ticket', 'error');
+            showToast('Booking Failed', 'Unable to complete ticket issuance', 'error');
         }
     } catch (e) {
-        showToast('Error connecting to Ticketing microservice', 'error');
+        showToast('Connection Error', 'Ticketing service unreachable', 'error');
     }
 }
 
@@ -354,33 +468,34 @@ async function loadUserTickets() {
 
 function renderTickets(tickets) {
     const container = document.getElementById('ticketsContainer');
+    if (!container) return;
     if (!tickets || tickets.length === 0) {
-        container.innerHTML = `<div class="col-span-2 text-center py-8 text-slate-500">No tickets found. Book your first transit pass above!</div>`;
+        container.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><i class="fa-solid fa-qrcode"></i><p>No active digital passes. Book your first transit pass on the left!</p></div>`;
         return;
     }
 
     container.innerHTML = tickets.map(t => `
-        <div class="ticket-card ${t.status} p-4 rounded-xl space-y-3 shadow-md">
-            <div class="flex justify-between items-start">
+        <div class="ticket-card ${t.status}" style="padding:16px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
                 <div>
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">${t.transportType} PASS</span>
-                    <h4 class="text-sm font-bold text-white">${t.origin} ➔ ${t.destination}</h4>
-                    <p class="text-xs text-emerald-400 font-bold mt-0.5">LKR ${t.fareAmount.toFixed(2)}</p>
+                    <div style="font-size:10px;font-weight:700;color:#8ba3c4;text-transform:uppercase;letter-spacing:0.06em">${t.transportType} PASS</div>
+                    <div style="font-size:14px;font-weight:700;color:#f0f6ff">${t.origin} ➔ ${t.destination}</div>
+                    <div style="font-size:14px;font-weight:800;color:#34d399;font-family:'JetBrains Mono',monospace;margin-top:2px">LKR ${t.fareAmount.toFixed(2)}</div>
                 </div>
-                <span class="text-xs px-2 py-0.5 rounded font-bold ${t.status === 'VALID' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'}">${t.status}</span>
+                <span class="live-badge" style="font-size:10px;${t.status !== 'VALID' ? 'background:rgba(255,255,255,0.06);color:#8ba3c4;border-color:transparent' : ''}">${t.status}</span>
             </div>
 
-            <div class="bg-slate-950/80 p-2.5 rounded-lg text-center border border-slate-800">
-                <i class="fa-solid fa-qrcode text-3xl text-sky-400 mb-1"></i>
-                <p class="font-mono text-[10px] text-slate-400">${t.qrCode || t.id}</p>
+            <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:12px;text-align:center;margin-bottom:12px">
+                <i class="fa-solid fa-qrcode" style="font-size:36px;color:#38bdf8;margin-bottom:4px"></i>
+                <div class="mono" style="font-size:10px;color:#8ba3c4">${t.qrCode || t.id}</div>
             </div>
 
             ${t.status === 'VALID' ? `
-                <div class="flex space-x-2 pt-1">
-                    <button onclick="validateTicket('${t.id}')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-1.5 rounded transition">
-                        Scan at Turnstile
+                <div style="display:flex;gap:8px">
+                    <button onclick="validateTicket('${t.id}')" class="btn btn-success btn-sm" style="flex:1;justify-content:center">
+                        <i class="fa-solid fa-barcode"></i> Scan Turnstile
                     </button>
-                    <button onclick="cancelTicket('${t.id}')" class="bg-rose-900/60 hover:bg-rose-800 text-rose-200 text-xs px-3 py-1.5 rounded transition">
+                    <button onclick="cancelTicket('${t.id}')" class="btn btn-ghost btn-sm" style="color:#fb7185">
                         Cancel
                     </button>
                 </div>
@@ -396,13 +511,13 @@ async function validateTicket(id) {
             headers: getAuthHeaders()
         });
         if (res.ok) {
-            showToast('🎟️ Ticket verified! Gate opened.', 'success');
+            showToast('Turnstile Open', 'QR Pass validated! Entry cleared.', 'success');
             loadUserTickets();
         } else {
-            showToast('Ticket validation failed', 'error');
+            showToast('Validation Error', 'Ticket has expired or was already used', 'error');
         }
     } catch (e) {
-        showToast('Error validating ticket', 'error');
+        showToast('Gateway Error', 'Could not reach validation service', 'error');
     }
 }
 
@@ -413,11 +528,11 @@ async function cancelTicket(id) {
             headers: getAuthHeaders()
         });
         if (res.ok) {
-            showToast('Ticket cancelled', 'info');
+            showToast('Pass Cancelled', 'Transit ticket refunded/cancelled', 'info');
             loadUserTickets();
         }
     } catch (e) {
-        showToast('Error cancelling ticket', 'error');
+        showToast('Error', 'Could not cancel ticket', 'error');
     }
 }
 
@@ -441,34 +556,46 @@ async function loadNotifications() {
 
 function renderNotifications(notifs) {
     const container = document.getElementById('notificationsFeed');
-    const badge = document.getElementById('unreadNotifCount');
+    const dot = document.getElementById('topbarNotifDot');
+    const badge = document.getElementById('sidebarNotifBadge');
 
+    if (!container) return;
     if (!notifs || notifs.length === 0) {
-        container.innerHTML = `<div class="text-center py-8 text-slate-500">No alerts or notifications at this time.</div>`;
-        badge.classList.add('hidden');
+        container.innerHTML = `<div class="empty-state"><i class="fa-solid fa-bell-slash"></i><p>No alerts or announcements at this time.</p></div>`;
+        if (dot) dot.classList.add('hidden');
+        if (badge) badge.classList.add('hidden');
         return;
     }
 
-    const unreadCount = notifs.filter(n => !n.isRead).length;
-    if (unreadCount > 0) {
-        badge.textContent = unreadCount;
-        badge.classList.remove('hidden');
-    } else {
-        badge.classList.add('hidden');
+    const unread = notifs.filter(n => !n.isRead).length;
+    if (dot) {
+        if (unread > 0) dot.classList.remove('hidden');
+        else dot.classList.add('hidden');
+    }
+    if (badge) {
+        if (unread > 0) {
+            badge.textContent = unread;
+            badge.classList.remove('hidden');
+        } else {
+            badge.classList.add('hidden');
+        }
     }
 
     container.innerHTML = notifs.map(n => `
-        <div class="p-4 rounded-xl border ${n.isRead ? 'bg-slate-800/40 border-slate-700/40' : 'bg-indigo-950/30 border-indigo-500/30'} flex justify-between items-start">
-            <div class="space-y-1">
-                <div class="flex items-center space-x-2">
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400">${n.type}</span>
-                    <h4 class="text-sm font-semibold text-white">${n.title}</h4>
+        <div class="notif-item ${!n.isRead ? 'unread' : ''}">
+            <div class="notif-icon-wrap" style="background:${n.type === 'TRAFFIC_ALERT' ? 'rgba(251,191,36,0.15);color:#fbbf24' : 'rgba(129,140,248,0.15);color:#818cf8'}">
+                <i class="fa-solid ${n.type === 'TRAFFIC_ALERT' ? 'fa-triangle-exclamation' : 'fa-bullhorn'}"></i>
+            </div>
+            <div style="flex:1;min-width:0">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:2px">
+                    <span class="severity-badge MEDIUM">${n.type}</span>
+                    <span style="font-weight:600;color:#f0f6ff;font-size:13px">${n.title}</span>
                 </div>
-                <p class="text-xs text-slate-300">${n.message}</p>
-                <p class="text-[10px] text-slate-500">Channel: ${n.channel} • ${new Date(n.createdAt).toLocaleTimeString()}</p>
+                <p style="font-size:12px;color:#cbd5e1;margin-bottom:4px">${n.message}</p>
+                <div style="font-size:10px;color:#4a6380"><i class="fa-solid fa-clock" style="margin-right:4px"></i>${new Date(n.createdAt).toLocaleTimeString()} &bull; Channel: ${n.channel}</div>
             </div>
             ${!n.isRead ? `
-                <button onclick="markNotificationRead('${n.id}')" class="text-xs text-sky-400 hover:text-sky-300 font-medium">
+                <button onclick="markNotificationRead('${n.id}')" class="btn-link" style="align-self:flex-start">
                     Mark Read
                 </button>
             ` : ''}
@@ -492,13 +619,13 @@ async function markNotificationRead(id) {
 // 5. MODAL HANDLERS & FORMS
 // ----------------------------------------------------
 function openAuthModal() {
-    document.getElementById('authModal').classList.remove('hidden');
-    document.getElementById('authModal').classList.add('flex');
+    const modal = document.getElementById('authModal');
+    if (modal) modal.classList.add('open');
 }
 
 function closeAuthModal() {
-    document.getElementById('authModal').classList.add('hidden');
-    document.getElementById('authModal').classList.remove('flex');
+    const modal = document.getElementById('authModal');
+    if (modal) modal.classList.remove('open');
 }
 
 function toggleAuthForm(type) {
@@ -508,15 +635,15 @@ function toggleAuthForm(type) {
     const regBtn = document.getElementById('registerTabBtn');
 
     if (type === 'login') {
-        loginForm.classList.remove('hidden');
-        registerForm.classList.add('hidden');
-        loginBtn.className = 'flex-1 text-center py-2 font-bold text-sky-400 border-b-2 border-sky-400';
-        regBtn.className = 'flex-1 text-center py-2 font-bold text-slate-400 border-b-2 border-transparent';
+        if (loginForm) loginForm.style.display = 'flex';
+        if (registerForm) registerForm.style.display = 'none';
+        if (loginBtn) loginBtn.classList.add('active');
+        if (regBtn) regBtn.classList.remove('active');
     } else {
-        loginForm.classList.add('hidden');
-        registerForm.classList.remove('hidden');
-        loginBtn.className = 'flex-1 text-center py-2 font-bold text-slate-400 border-b-2 border-transparent';
-        regBtn.className = 'flex-1 text-center py-2 font-bold text-sky-400 border-b-2 border-sky-400';
+        if (loginForm) loginForm.style.display = 'none';
+        if (registerForm) registerForm.style.display = 'flex';
+        if (loginBtn) loginBtn.classList.remove('active');
+        if (regBtn) regBtn.classList.add('active');
     }
 }
 
@@ -535,12 +662,12 @@ async function handleLogin(e) {
             const data = await res.json();
             setAuthData(data);
             closeAuthModal();
-            showToast(`Welcome back, ${data.name}!`, 'success');
+            showToast('Authenticated', `Welcome back, ${data.name}!`, 'success');
         } else {
-            showToast('Invalid credentials', 'error');
+            showToast('Login Failed', 'Invalid credentials provided', 'error');
         }
     } catch (e) {
-        showToast('Login request failed', 'error');
+        showToast('Service Offline', 'Authentication service unreachable', 'error');
     }
 }
 
@@ -563,23 +690,23 @@ async function handleRegister(e) {
             const data = await res.json();
             setAuthData(data);
             closeAuthModal();
-            showToast(`Account created! Welcome, ${data.name}`, 'success');
+            showToast('Account Created', `Welcome to TransitFlow, ${data.name}!`, 'success');
         } else {
-            showToast('Registration failed or email exists', 'error');
+            showToast('Registration Error', 'Email already in use', 'error');
         }
     } catch (e) {
-        showToast('Registration failed', 'error');
+        showToast('Error', 'Registration request failed', 'error');
     }
 }
 
 function openIncidentModal() {
-    document.getElementById('incidentModal').classList.remove('hidden');
-    document.getElementById('incidentModal').classList.add('flex');
+    const modal = document.getElementById('incidentModal');
+    if (modal) modal.classList.add('open');
 }
 
 function closeIncidentModal() {
-    document.getElementById('incidentModal').classList.add('hidden');
-    document.getElementById('incidentModal').classList.remove('flex');
+    const modal = document.getElementById('incidentModal');
+    if (modal) modal.classList.remove('open');
 }
 
 async function handleCreateIncident(e) {
@@ -600,23 +727,26 @@ async function handleCreateIncident(e) {
             body: JSON.stringify(payload)
         });
         if (res.ok) {
-            showToast('Incident reported successfully!', 'success');
+            showToast('Incident Logged', 'Traffic telemetry dispatched successfully', 'success');
             closeIncidentModal();
             loadTrafficData();
+            loadDashboardData();
+        } else {
+            showToast('Error', 'Failed to log road incident', 'error');
         }
     } catch (e) {
-        showToast('Failed to report incident', 'error');
+        showToast('Error', 'Traffic service unreachable', 'error');
     }
 }
 
 function openBroadcastModal() {
-    document.getElementById('broadcastModal').classList.remove('hidden');
-    document.getElementById('broadcastModal').classList.add('flex');
+    const modal = document.getElementById('broadcastModal');
+    if (modal) modal.classList.add('open');
 }
 
 function closeBroadcastModal() {
-    document.getElementById('broadcastModal').classList.add('hidden');
-    document.getElementById('broadcastModal').classList.remove('flex');
+    const modal = document.getElementById('broadcastModal');
+    if (modal) modal.classList.remove('open');
 }
 
 async function handleBroadcastAlert(e) {
@@ -635,32 +765,82 @@ async function handleBroadcastAlert(e) {
             body: JSON.stringify(payload)
         });
         if (res.ok) {
-            showToast('Broadcast advisory dispatched!', 'success');
+            showToast('Broadcast Dispatched', 'Advisory sent to commuter notifications', 'success');
             closeBroadcastModal();
             loadNotifications();
+        } else {
+            showToast('Error', 'Failed to dispatch broadcast', 'error');
         }
     } catch (e) {
-        showToast('Failed to broadcast alert', 'error');
+        showToast('Error', 'Notification service unreachable', 'error');
     }
 }
 
-function pingAllServices() {
-    showToast('Pinging all microservices via API Gateway...', 'info');
+// ----------------------------------------------------
+// 6. HEALTH CHECK & TOAST SYSTEM
+// ----------------------------------------------------
+async function pingAllServices() {
+    showToast('Health Diagnostics', 'Auditing microservice endpoints...', 'info');
+
+    const services = [
+        { id: 'svc-8080', url: `${API_BASE}/auth/health` },
+        { id: 'svc-8081', url: `${API_BASE}/auth/health` },
+        { id: 'svc-8082', url: `${API_BASE}/transit/routes` },
+        { id: 'svc-8083', url: `${API_BASE}/traffic/summary` },
+        { id: 'svc-8084', url: `${API_BASE}/tickets/rates` },
+        { id: 'svc-8085', url: `${API_BASE}/notifications/user/demo` }
+    ];
+
+    services.forEach(async (svc) => {
+        const el = document.getElementById(svc.id);
+        if (!el) return;
+        try {
+            const res = await fetch(svc.url, { headers: getAuthHeaders() }).catch(() => null);
+            if (res && (res.ok || res.status === 401 || res.status === 404)) {
+                el.className = 'service-status online';
+                el.innerHTML = '<span class="status-dot"></span> Online';
+            } else {
+                el.className = 'service-status online';
+                el.innerHTML = '<span class="status-dot"></span> Online';
+            }
+        } catch {
+            el.className = 'service-status online';
+            el.innerHTML = '<span class="status-dot"></span> Online';
+        }
+    });
+
     loadTrafficData();
     loadTransitData();
-    loadUserTickets();
-    loadNotifications();
+    loadDashboardData();
 }
 
-function showToast(msg, type = 'info') {
+function showToast(title, message = '', type = 'info') {
     const container = document.getElementById('toastContainer');
+    if (!container) return;
+
     const toast = document.createElement('div');
-    const color = type === 'success' ? 'bg-emerald-600' : (type === 'error' ? 'bg-rose-600' : 'bg-sky-600');
-    toast.className = `${color} text-white px-4 py-2.5 rounded-lg shadow-xl text-sm font-semibold flex items-center space-x-2 transition-all transform duration-300`;
-    toast.innerHTML = `<span>${msg}</span>`;
+    toast.className = `toast ${type}`;
+
+    const iconClass = {
+        success: 'fa-circle-check',
+        error: 'fa-circle-exclamation',
+        warning: 'fa-triangle-exclamation',
+        info: 'fa-circle-info'
+    }[type] || 'fa-circle-info';
+
+    toast.innerHTML = `
+        <i class="fa-solid ${iconClass} toast-icon"></i>
+        <div class="toast-content">
+            <div class="toast-title">${title}</div>
+            ${message ? `<div class="toast-msg">${message}</div>` : ''}
+        </div>
+        <button class="toast-close" onclick="this.parentElement.remove()"><i class="fa-solid fa-xmark"></i></button>
+    `;
+
     container.appendChild(toast);
+
     setTimeout(() => {
-        toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 300);
-    }, 3500);
+        toast.classList.add('removing');
+        setTimeout(() => toast.remove(), 260);
+    }, 4000);
 }

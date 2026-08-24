@@ -1,8 +1,13 @@
-# 🚍 Smart Public Transport & Traffic Management System
+# 🚍 TransitFlow — Smart Public Transport & Traffic Management System
 
-> **Service-Oriented Computing (SOC) — Microservices-Based Distributed System**
+[![Architecture](https://img.shields.io/badge/Architecture-Microservices-0ea5e9?style=flat-square)](#-system-architecture)
+[![Backend](https://img.shields.io/badge/Backend-Spring%20Boot%203.2%20%7C%20Java%2017-6db33f?style=flat-square)](https://spring.io/)
+[![Database](https://img.shields.io/badge/Database-MongoDB%205.0-47a248?style=flat-square)](https://www.mongodb.com/)
+[![Gateway](https://img.shields.io/badge/API%20Gateway-Port%208080%20(JWT%20%2B%20Rate%20Limiter)-818cf8?style=flat-square)](#-interactive-swagger-ui--openapi-30-urls)
+[![Docker](https://img.shields.io/badge/Containers-8%20Docker%20Services-2496ed?style=flat-square)](https://www.docker.com/)
 
-An end-to-end distributed microservices architecture for real-time public transit scheduling, road traffic monitoring, incident tracking, digital QR ticketing, and automated commuter notifications.
+> **Service-Oriented Computing (SOC) Distributed Architecture**
+> An end-to-end distributed system for real-time metropolitan public transit scheduling, road traffic incident monitoring, congestion telemetry, contactless digital QR ticketing, and automated multi-channel commuter advisory notifications.
 
 ---
 
@@ -10,9 +15,9 @@ An end-to-end distributed microservices architecture for real-time public transi
 
 ```mermaid
 graph TD
-    Client[📱 Unified Web Client / 📬 Postman] -->|OAuth 2.0 / JWT + CORS| Gateway[🌐 API Gateway :8080<br/>Rate Limiter & Token Auth]
+    Client[📱 Modern Web Client / 📬 Postman] -->|OAuth 2.0 / JWT Bearer Token| Gateway[🌐 Central API Gateway :8080<br/>Rate Limiting & JWT Validation]
     
-    subgraph Microservices Backend (Internal Docker Network with API Key Isolation)
+    subgraph Microservices Backend (Internal Docker Network with X-API-KEY Isolation)
         Gateway -->|X-API-KEY| AuthService[👤 1. User & Auth Service :8081]
         Gateway -->|X-API-KEY| TransitService[🚌 2. Transit & Route Service :8082]
         Gateway -->|X-API-KEY| TrafficService[🚦 3. Traffic & Incident Service :8083]
@@ -29,55 +34,58 @@ graph TD
 
 ---
 
-## 👥 Team Member Work Breakdown Matrix
+## 👥 Member Work Breakdown Matrix (5 Services)
 
-| Student Name | Role | Microservice | Key Responsibilities & Endpoints |
-| :--- | :--- | :--- | :--- |
-| **Student 1** | Member / Gateway Lead | **API Gateway & Auth Service** | JWT Token Issuance, Gateway Routing, Rate Limiting, CORS, `/api/v1/auth/login`, `/api/v1/auth/register`, `/api/v1/auth/users` |
-| **Student 2** | Member | **Transit & Route Service** | API Key Security, Bus/Train routes, stops, timetable schedules, fleet tracking: `/api/v1/transit/routes`, `/api/v1/transit/schedules`, `/api/v1/transit/vehicles` |
-| **Student 3** | Member | **Traffic & Incident Service** | API Key Security, Road incident reporting, severity levels, live congestion telemetry: `/api/v1/traffic/incidents`, `/api/v1/traffic/congestion`, `/api/v1/traffic/summary` |
-| **Student 4** | Member | **Ticketing & Booking Service** | API Key Security, Digital ticket reservation, dynamic fare estimation, QR validation: `/api/v1/tickets/book`, `/api/v1/tickets/{id}/validate`, `/api/v1/tickets/fares` |
-| **Student 5** | Member | **Notification Service & Client** | API Key Security, Public broadcast dispatch, user delay alerts, unified responsive frontend: `/api/v1/notifications/broadcast`, `/api/v1/notifications/send` |
+| Branch / Role | Microservice | Responsibilities & Endpoints |
+| :--- | :--- | :--- |
+| **`feature/auth-service`** | **API Gateway & Auth Service** | JWT Token Issuance, Gateway Routing, Rate Limiting (100 req/min), CORS, `/api/v1/auth/login`, `/api/v1/auth/register`, `/api/v1/auth/users` |
+| **`feature/transit-service`** | **Transit & Route Service** | API Key Security, Bus/Train routes, stops, timetable schedules, live GPS fleet tracking: `/api/v1/transit/routes`, `/api/v1/transit/schedules`, `/api/v1/transit/vehicles` |
+| **`feature/traffic-service`** | **Traffic & Incident Service** | API Key Security, Road incident reporting, severity levels, live congestion telemetry: `/api/v1/traffic/incidents`, `/api/v1/traffic/congestion`, `/api/v1/traffic/summary` |
+| **`feature/ticketing-service`** | **Ticketing & Booking Service** | API Key Security, Digital transit pass reservation, dynamic fare estimation, QR turnstile validation: `/api/v1/tickets/book`, `/api/v1/tickets/{id}/validate`, `/api/v1/tickets/fares` |
+| **`feature/notification-service`** | **Notification Service & Web App** | API Key Security, Public advisory dispatch, commuter SMS/Push alerts, modern responsive frontend: `/api/v1/notifications/broadcast`, `/api/v1/notifications/send` |
 
 ---
 
-## 🚀 Quick Start with Docker
+## 🚀 Quick Start Guide
 
-### Prerequisites
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Docker Compose v2.0+)
-
-### 1. Launch All Services & MongoDB
-Run the following command in the root directory:
+### Option A: Docker Compose (Full Multi-Container Deployment)
 
 ```bash
+# 1. Build and run all 8 containers in background
 docker compose up --build -d
-```
 
-### 2. Verify Containers
-```bash
+# 2. Check running container health
 docker compose ps
 ```
 
-All 8 containers will be running:
-1. `transport-mongodb` (MongoDB database :27017)
-2. `transport-auth-service` (Spring Boot :8081)
-3. `transport-transit-service` (Spring Boot :8082)
-4. `transport-traffic-service` (Spring Boot :8083)
-5. `transport-ticketing-service` (Spring Boot :8084)
-6. `transport-notification-service` (Spring Boot :8085)
-7. `transport-api-gateway` (Central Gateway :8080)
-8. `transport-client-app` (Web Frontend :3000)
-
-### 3. Open Web Client
-Open your browser and navigate to: **[http://localhost:3000](http://localhost:3000)**
+| Container Name | Service | Exposed Port |
+| :--- | :--- | :--- |
+| `transport-mongodb` | MongoDB 5.0 Database | `27017` |
+| `transport-api-gateway` | Spring Cloud Gateway + Auth Proxy | `8080` |
+| `transport-auth-service` | User & JWT Service | `8081` |
+| `transport-transit-service` | Routes & Fleet Management | `8082` |
+| `transport-traffic-service` | Incidents & Road Congestion | `8083` |
+| `transport-ticketing-service` | QR Passes & Turnstile Verification | `8084` |
+| `transport-notification-service`| Broadcast & Commuter Alerts | `8085` |
+| `transport-client-app` | Modern Nginx Web Dashboard | `3000` |
 
 ---
 
-## 📖 Interactive Swagger UI / OpenAPI 3.0 URLs
+### Option B: Standalone Node.js Mode (Fast Demo / Local Dev)
 
-Each microservice generates live Swagger UI documentation:
+```bash
+npm install
+npm start
+```
+Access the application immediately at: **[http://localhost:5000](http://localhost:5000)**
 
-| Service | Swagger UI URL | Raw OpenAPI JSON |
+---
+
+## 📖 Interactive Swagger UI & OpenAPI 3.0 Documentation
+
+Each microservice exposes dedicated OpenAPI 3.0 documentation:
+
+| Service | Swagger UI Interface | OpenAPI Specification |
 | :--- | :--- | :--- |
 | **Central Gateway** | [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) | [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs) |
 | **Auth & User Service** | [http://localhost:8081/swagger-ui.html](http://localhost:8081/swagger-ui.html) | [http://localhost:8081/v3/api-docs](http://localhost:8081/v3/api-docs) |
@@ -88,36 +96,36 @@ Each microservice generates live Swagger UI documentation:
 
 ---
 
-## 📬 Postman Collection & Testing
+## 📬 Postman Automated Test Suite
 
-Pre-configured Postman files are available inside the `/postman` directory:
+A complete test collection is provided under `postman/`:
 
-1. Import `postman/Public_Transport_Traffic_System.postman_collection.json`
-2. Import `postman/Public_Transport_Traffic_System.postman_environment.json`
-3. Select the **"Public Transport System - Local Docker"** environment in Postman.
-4. Execute `00. Auth & User Service -> Login`. The test script automatically saves the `{{jwt_token}}` into your environment!
-5. Run all endpoint tests across Transit, Traffic, Ticketing, Notifications, and Security isolation.
-
----
-
-## 🔒 Security Specifications
-
-### 1. Gateway Level (Public Entrypoint)
-- **OAuth 2.0 / JWT Auth**: Unauthenticated requests to protected endpoints return `401 Unauthorized`.
-- **CORS Policy**: Configured to safely permit request origins from web/mobile clients (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`).
-- **Rate Limiter**: Token-bucket / IP-window throttler rejecting excess requests with `429 Too Many Requests`.
-
-### 2. Microservice Level (Internal Isolation)
-- **API Key Verification**: Direct calls to backend microservice ports (e.g. `http://localhost:8082/api/v1/...`) without the valid header `X-API-KEY: secret-internal-key-2026` are rejected with `403 Forbidden`.
+1. Import `postman/Public_Transport_Traffic_System.postman_collection.json` into Postman.
+2. Import `postman/Public_Transport_Traffic_System.postman_environment.json`.
+3. Set Active Environment to **"Public Transport System - Local Docker"**.
+4. Run `00. Auth & User Service -> Login` (Automatically saves `{{jwt_token}}`).
+5. Run the full collection to verify all services and API key isolation checks.
 
 ---
 
-## 🔑 Test Credentials & Demo Accounts
+## 🔒 Security Architecture
 
-| Role | Email | Password | Pre-seeded Details |
-| :--- | :--- | :--- | :--- |
-| **Commuter** | `kamal@transport.lk` | `password123` | Active user with pre-seeded tickets and alerts |
-| **Administrator** | `admin@transport.lk` | `password123` | System admin privileges |
+1. **Central Gateway Authentication (OAuth 2.0 / JWT)**:
+   - External clients authenticate via `/api/v1/auth/login` to obtain an HMAC-SHA256 signed JWT Bearer Token.
+   - Protected API routes reject requests without a valid token.
+2. **Internal API Key Isolation**:
+   - Backend microservices enforce the `X-API-KEY: secret-internal-key-2026` header.
+   - Unauthorized direct external requests bypass attempts are rejected with `HTTP 403 Forbidden`.
+3. **Rate Limiting**:
+   - Token bucket algorithm throttles abuse to **100 requests per minute** per client IP.
 
-**Internal API Key**: `secret-internal-key-2026`  
-**Internal Header**: `X-API-KEY: secret-internal-key-2026`
+---
+
+## 🌿 Git Branches & Repository Structure
+
+- `main` — Unified distribution containing all 5 services, API Gateway, and web client.
+- `feature/auth-service` — Auth microservice & JWT token generator.
+- `feature/transit-service` — Transit lines, stops, schedules, and fleet.
+- `feature/traffic-service` — Road incidents, hazards, and congestion.
+- `feature/ticketing-service` — Dynamic fares, bookings, QR turnstile passes.
+- `feature/notification-service` — Alert broadcasting and user notifications.
