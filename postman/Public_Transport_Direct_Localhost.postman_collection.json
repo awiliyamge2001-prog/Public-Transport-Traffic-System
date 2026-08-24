@@ -1,0 +1,204 @@
+{
+  "info": {
+    "name": "Public Transport & Traffic API (Direct Localhost:5000)",
+    "description": "Direct ready-to-run Postman collection on http://localhost:5000. No environment setup needed.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01. Register New Commuter",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"name\": \"Kasun Fernando\",\n    \"email\": \"kasun366@transport.lk\",\n    \"password\": \"password123\",\n    \"role\": \"COMMUTER\",\n    \"phone\": \"+94775551234\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:5000/api/v1/auth/register",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "register"
+          ]
+        }
+      }
+    },
+    {
+      "name": "02. Login (Get JWT Token)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"email\": \"kamal@transport.lk\",\n    \"password\": \"password123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:5000/api/v1/auth/login",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        }
+      }
+    },
+    {
+      "name": "03. Get All Routes",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "http://localhost:5000/api/v1/transit/routes",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "v1",
+            "transit",
+            "routes"
+          ]
+        }
+      }
+    },
+    {
+      "name": "04. Report Traffic Incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"title\": \"Tree fall blocking lane\",\n    \"location\": \"Galle Road, Bambalapitiya\",\n    \"severity\": \"MEDIUM\",\n    \"description\": \"Large tree blocking left lane.\",\n    \"estimatedClearanceMinutes\": 30\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:5000/api/v1/traffic/incidents",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "v1",
+            "traffic",
+            "incidents"
+          ]
+        }
+      }
+    },
+    {
+      "name": "05. Book Transit Pass Ticket",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"userId\": \"user-001\",\n    \"routeId\": \"route-100\",\n    \"transportType\": \"BUS\",\n    \"origin\": \"Colombo Fort\",\n    \"destination\": \"Moratuwa\",\n    \"distanceKm\": 18\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:5000/api/v1/tickets/book",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "v1",
+            "tickets",
+            "book"
+          ]
+        }
+      }
+    },
+    {
+      "name": "06. Broadcast Notification Alert",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"title\": \"Heavy Monsoon Showers\",\n    \"message\": \"Monsoon showers reported in Colombo. Drive safely.\",\n    \"type\": \"WEATHER_ADVISORY\",\n    \"channel\": \"PUSH\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:5000/api/v1/notifications/broadcast",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "v1",
+            "notifications",
+            "broadcast"
+          ]
+        }
+      }
+    }
+  ]
+}

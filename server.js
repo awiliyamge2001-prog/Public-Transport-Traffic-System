@@ -520,10 +520,10 @@ async function seedDatabase() {
 // ----------------------------------------------------
 
 // 1. AUTH ROUTES
-app.post('/api/v1/auth/register', async (req, res) => {
+app.post(['/api/v1/auth/register', '/auth/register'], async (req, res) => {
     try {
         const { name, email, password, role, phone } = req.body;
-        const normalizedEmail = email.toLowerCase();
+        const normalizedEmail = (email || '').toLowerCase();
         
         if (isMongoConnected) {
             const existing = await User.findOne({ email: normalizedEmail });
@@ -536,11 +536,11 @@ app.post('/api/v1/auth/register', async (req, res) => {
 
         const newUser = {
             id: 'user-' + Date.now().toString(36),
-            name,
+            name: name || 'New Commuter',
             email: normalizedEmail,
             password: password || 'password123',
             role: role || 'COMMUTER',
-            phone,
+            phone: phone || '+94770000000',
             createdAt: new Date()
         };
 
@@ -554,7 +554,7 @@ app.post('/api/v1/auth/register', async (req, res) => {
     }
 });
 
-app.post('/api/v1/auth/login', async (req, res) => {
+app.post(['/api/v1/auth/login', '/auth/login'], async (req, res) => {
     try {
         const { email, password } = req.body;
         const normalizedEmail = (email || '').toLowerCase();
@@ -577,13 +577,13 @@ app.post('/api/v1/auth/login', async (req, res) => {
     }
 });
 
-app.get('/api/v1/auth/users', async (req, res) => {
+app.get(['/api/v1/auth/users', '/auth/users'], async (req, res) => {
     if (isMongoConnected) return res.json(await User.find({}, '-password'));
     res.json(memoryStore.users.map(({ password, ...u }) => u));
 });
 
 // 2. TRANSIT ROUTES
-app.get('/api/v1/transit/routes', async (req, res) => {
+app.get(['/api/v1/transit/routes', '/transit/routes'], async (req, res) => {
     const { type } = req.query;
     if (isMongoConnected) {
         return res.json(await Route.find(type ? { transportType: type.toUpperCase() } : {}));
@@ -592,19 +592,19 @@ app.get('/api/v1/transit/routes', async (req, res) => {
     res.json(routes);
 });
 
-app.post('/api/v1/transit/routes', async (req, res) => {
+app.post(['/api/v1/transit/routes', '/transit/routes'], async (req, res) => {
     const newRoute = { id: 'route-' + Date.now().toString(36), ...req.body, active: true };
     if (isMongoConnected) await new Route(newRoute).save();
     else memoryStore.routes.push(newRoute);
     res.status(201).json(newRoute);
 });
 
-app.get('/api/v1/transit/vehicles', async (req, res) => {
+app.get(['/api/v1/transit/vehicles', '/transit/vehicles'], async (req, res) => {
     if (isMongoConnected) return res.json(await Vehicle.find());
     res.json(memoryStore.vehicles);
 });
 
-app.patch('/api/v1/transit/vehicles/:id/location', async (req, res) => {
+app.patch(['/api/v1/transit/vehicles/:id/location', '/transit/vehicles/:id/location'], async (req, res) => {
     const { lat, lng, locationName } = req.query;
     if (isMongoConnected) {
         const v = await Vehicle.findOneAndUpdate({ id: req.params.id }, { currentLatitude: Number(lat), currentLongitude: Number(lng), ...(locationName && { currentLocation: locationName }) }, { new: true });
@@ -620,19 +620,19 @@ app.patch('/api/v1/transit/vehicles/:id/location', async (req, res) => {
 });
 
 // 3. TRAFFIC ROUTES
-app.get('/api/v1/traffic/incidents', async (req, res) => {
+app.get(['/api/v1/traffic/incidents', '/traffic/incidents'], async (req, res) => {
     if (isMongoConnected) return res.json(await Incident.find());
     res.json(memoryStore.incidents);
 });
 
-app.post('/api/v1/traffic/incidents', async (req, res) => {
+app.post(['/api/v1/traffic/incidents', '/traffic/incidents'], async (req, res) => {
     const inc = { id: 'inc-' + Date.now().toString(36), ...req.body, status: 'ACTIVE', reportedAt: new Date() };
     if (isMongoConnected) await new Incident(inc).save();
     else memoryStore.incidents.push(inc);
     res.status(201).json(inc);
 });
 
-app.patch('/api/v1/traffic/incidents/:id/status', async (req, res) => {
+app.patch(['/api/v1/traffic/incidents/:id/status', '/traffic/incidents/:id/status'], async (req, res) => {
     if (isMongoConnected) {
         const inc = await Incident.findOneAndUpdate({ id: req.params.id }, { status: req.query.status }, { new: true });
         return res.json(inc);
@@ -642,12 +642,12 @@ app.patch('/api/v1/traffic/incidents/:id/status', async (req, res) => {
     res.json(inc);
 });
 
-app.get('/api/v1/traffic/congestion', async (req, res) => {
+app.get(['/api/v1/traffic/congestion', '/traffic/congestion'], async (req, res) => {
     if (isMongoConnected) return res.json(await Congestion.find());
     res.json(memoryStore.congestion);
 });
 
-app.get('/api/v1/traffic/summary', async (req, res) => {
+app.get(['/api/v1/traffic/summary', '/traffic/summary'], async (req, res) => {
     if (isMongoConnected) {
         const active = await Incident.countDocuments({ status: 'ACTIVE' });
         const crit = await Congestion.countDocuments({ congestionLevel: 'CRITICAL' });
@@ -659,21 +659,22 @@ app.get('/api/v1/traffic/summary', async (req, res) => {
 });
 
 // 4. TICKETING ROUTES
-app.post('/api/v1/tickets/book', async (req, res) => {
+app.post(['/api/v1/tickets/book', '/tickets/book'], async (req, res) => {
     try {
         const { userId, routeId, transportType, origin, destination, distanceKm } = req.body;
         const base = transportType === 'TRAIN' ? 50 : 30;
         const rate = transportType === 'TRAIN' ? 2.8 : 4.5;
-        const fare = Number((base + (distanceKm * rate)).toFixed(2));
+        const dist = Number(distanceKm) || 10;
+        const fare = Number((base + (dist * rate)).toFixed(2));
 
         const ticket = {
             id: 'tkt-' + Date.now().toString(36),
-            userId,
-            routeId,
+            userId: userId || 'user-001',
+            routeId: routeId || 'route-100',
             transportType: transportType || 'BUS',
-            origin,
-            destination,
-            distanceKm,
+            origin: origin || 'Colombo Fort',
+            destination: destination || 'Moratuwa',
+            distanceKm: dist,
             fareAmount: fare,
             status: 'VALID',
             qrCode: 'QR-PASS-' + Date.now().toString(36).toUpperCase(),
@@ -690,12 +691,12 @@ app.post('/api/v1/tickets/book', async (req, res) => {
     }
 });
 
-app.get('/api/v1/tickets/user/:userId', async (req, res) => {
+app.get(['/api/v1/tickets/user/:userId', '/tickets/user/:userId'], async (req, res) => {
     if (isMongoConnected) return res.json(await Ticket.find({ userId: req.params.userId }));
     res.json(memoryStore.tickets.filter(t => t.userId === req.params.userId));
 });
 
-app.post('/api/v1/tickets/:id/validate', async (req, res) => {
+app.post(['/api/v1/tickets/:id/validate', '/tickets/:id/validate'], async (req, res) => {
     if (isMongoConnected) {
         const t = await Ticket.findOneAndUpdate({ id: req.params.id, status: 'VALID' }, { status: 'USED' }, { new: true });
         return t ? res.json(t) : res.status(400).json({ error: 'Ticket invalid or already used' });
@@ -706,7 +707,7 @@ app.post('/api/v1/tickets/:id/validate', async (req, res) => {
     res.json(t);
 });
 
-app.post('/api/v1/tickets/:id/cancel', async (req, res) => {
+app.post(['/api/v1/tickets/:id/cancel', '/tickets/:id/cancel'], async (req, res) => {
     if (isMongoConnected) {
         const t = await Ticket.findOneAndUpdate({ id: req.params.id, status: 'VALID' }, { status: 'CANCELLED' }, { new: true });
         return res.json(t);
@@ -717,21 +718,21 @@ app.post('/api/v1/tickets/:id/cancel', async (req, res) => {
 });
 
 // 5. NOTIFICATION ROUTES
-app.get('/api/v1/notifications/user/:userId', async (req, res) => {
+app.get(['/api/v1/notifications/user/:userId', '/notifications/user/:userId'], async (req, res) => {
     if (isMongoConnected) {
         return res.json(await Notification.find({ $or: [{ userId: req.params.userId }, { userId: 'ALL' }] }));
     }
     res.json(memoryStore.notifications.filter(n => n.userId === req.params.userId || n.userId === 'ALL'));
 });
 
-app.post('/api/v1/notifications/broadcast', async (req, res) => {
+app.post(['/api/v1/notifications/broadcast', '/notifications/broadcast'], async (req, res) => {
     const notif = { id: 'notif-' + Date.now().toString(36), userId: 'ALL', ...req.body, isRead: false, createdAt: new Date() };
     if (isMongoConnected) await new Notification(notif).save();
     else memoryStore.notifications.push(notif);
     res.status(201).json(notif);
 });
 
-app.patch('/api/v1/notifications/:id/read', async (req, res) => {
+app.patch(['/api/v1/notifications/:id/read', '/notifications/:id/read'], async (req, res) => {
     if (isMongoConnected) {
         const n = await Notification.findOneAndUpdate({ id: req.params.id }, { isRead: true }, { new: true });
         return res.json(n);
